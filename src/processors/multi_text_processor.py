@@ -40,11 +40,11 @@ class MultiTextProcessor:
     """多段文本独立处理器"""
     
     def __init__(self, easyocr_service=None, ollama_service=None, 
-                 image_preprocessor=None):
+                 image_preprocessor=None, aliyun_ocr_service=None):
         self.easyocr_service = easyocr_service
         self.ollama_service = ollama_service
         self.image_preprocessor = image_preprocessor
-        
+        self.aliyun_ocr_service = aliyun_ocr_service
         # 处理参数
         self.min_region_area = 200  # 最小处理区域面积
         self.max_regions_per_batch = 5  # 每批最大处理区域数
@@ -62,6 +62,7 @@ class MultiTextProcessor:
                 - "ollama_only": 仅使用Ollama整图识别
                 - "hybrid": 混合模式（推荐）
                 - "region_ollama": 区域分割+Ollama识别
+               - "aliyun_ocr": 使用阿里云OCR识别
                 
         Returns:
             List[TextRegion]: 处理后的文本区域列表
@@ -72,8 +73,44 @@ class MultiTextProcessor:
             return self._process_ollama_only(image)
         elif processing_mode == "region_ollama":
             return self._process_region_ollama(image)
+        elif processing_mode == "aliyun_ocr":
+            return self._process_aliyun_ocr(image)
         else:  # hybrid
             return self._process_hybrid(image)
+    def _process_aliyun_ocr(self, image: Image.Image) -> List[TextRegion]:
+        """使用阿里云OCR识别图片"""
+        regions = []
+        if not self.aliyun_ocr_service:
+            return regions
+        try:
+            ocr_results = self.aliyun_ocr_service.recognize_image(image)
+            for result in ocr_results:
+                if len(result) >= 2:
+                    bbox_points = result[0]
+                    text = result[1]
+                    confidence = result[2] if len(result) > 2 else 0.0
+                    x_coords = [point[0] for point in bbox_points]
+                    y_coords = [point[1] for point in bbox_points]
+                    x1, x2 = min(x_coords), max(x_coords)
+                    y1, y2 = min(y_coords), max(y_coords)
+                    bbox = (int(x1), int(y1), int(x2), int(y2))
+                    region = TextRegion(bbox, text, confidence)
+                    regions.append(region)
+            return regions
+        except Exception as e:
+            print(f"❌ MultiTextProcessor Aliyun OCR处理失败: {e}")
+            print(f"🔍 错误类型: {type(e).__name__}")
+            import traceback
+            print(f"🔍 完整错误堆栈:")
+            traceback.print_exc()
+            
+            # 检查服务是否存在
+            if not self.aliyun_ocr_service:
+                print(f"❌ aliyun_ocr_service 为 None")
+            else:
+                print(f"✅ aliyun_ocr_service 存在: {type(self.aliyun_ocr_service)}")
+                
+            return regions
     
     def _process_ocr_only(self, image: Image.Image) -> List[TextRegion]:
         """使用OCR独立识别每个区域"""

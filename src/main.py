@@ -61,13 +61,39 @@ class ScreenCaptureOCR:
         # 初始化处理器
         self.multi_processor = MultiProcessRecognizer(self.screen_capture, self.ollama_service)
         
+        # 初始化阿里云OCR服务
+        from services.aliyun_ocr_service import AliyunOCRService
+        aliyun_access_key_id = self.config_manager.get('aliyun_ocr', 'access_key_id', fallback=None)
+        aliyun_access_key_secret = self.config_manager.get('aliyun_ocr', 'access_key_secret', fallback=None)
+        
+        print(f"🔍 初始化阿里云OCR服务:")
+        print(f"  access_key_id: {aliyun_access_key_id}")
+        print(f"  access_key_secret: {'***' if aliyun_access_key_secret else None}")
+        print(f"  两个参数都存在: {bool(aliyun_access_key_id and aliyun_access_key_secret)}")
+        
+        try:
+            if aliyun_access_key_id and aliyun_access_key_secret:
+                print(f"🔄 尝试创建AliyunOCRService实例...")
+                self.aliyun_ocr_service = AliyunOCRService(aliyun_access_key_id, aliyun_access_key_secret)
+                print(f"✅ AliyunOCRService创建成功: {type(self.aliyun_ocr_service)}")
+                print(f"🔍 创建后立即检查: {self.aliyun_ocr_service}")
+            else:
+                print(f"❌ 缺少必要的配置参数，跳过AliyunOCRService初始化")
+                self.aliyun_ocr_service = None
+        except Exception as e:
+            print(f"❌ AliyunOCRService初始化失败: {e}")
+            import traceback
+            traceback.print_exc()
+            self.aliyun_ocr_service = None
+
         # 初始化多段文本处理器
         from processors.multi_text_processor import MultiTextProcessor
         from processors.multi_region_overlay_manager import MultiRegionOverlayManager
         self.multi_text_processor = MultiTextProcessor(
             easyocr_service=self.easyocr_service,
             ollama_service=self.ollama_service,
-            image_preprocessor=self.image_preprocessor
+            image_preprocessor=self.image_preprocessor,
+            aliyun_ocr_service=self.aliyun_ocr_service
         )
         self.multi_region_overlay = MultiRegionOverlayManager()
         
@@ -78,6 +104,10 @@ class ScreenCaptureOCR:
         
         # 创建GUI
         self.gui_manager.setup_gui()
+        
+        # GUI创建后检查阿里云OCR服务状态
+        print(f"🔍 GUI创建后检查阿里云OCR服务: {self.aliyun_ocr_service}")
+        print(f"🔍 MultiTextProcessor中的服务: {self.multi_text_processor.aliyun_ocr_service}")
         
         # 初始化任务管理器（需要log_message，所以在GUI创建后）
         self.capture_task = CaptureTask(
@@ -208,3 +238,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+

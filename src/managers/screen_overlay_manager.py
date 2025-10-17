@@ -429,7 +429,11 @@ class ScreenOverlayIntegrator:
         
     def is_screen_overlay_enabled(self):
         """检查是否启用屏幕叠加"""
-        return self.config_manager.getboolean('settings', 'screen_overlay', fallback=False)
+        # 尝试两个可能的配置键名
+        enabled = self.config_manager.getboolean('settings', 'screen_overlay_enabled', fallback=None)
+        if enabled is None:
+            enabled = self.config_manager.getboolean('settings', 'screen_overlay', fallback=False)
+        return enabled
     
     def setup_capture_area(self, x, y, width, height):
         """设置截图区域"""
